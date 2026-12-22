@@ -6,6 +6,8 @@ import { modelUV, radarUV, lonOf, latOf, mercX, mercY, km, RADAR } from "./geo.j
 import { sample, dec, decRain } from "./encode.js";
 import { flowAt } from "./flow.js";
 import { css, legend, MPH, rainWord } from "./colour.js";
+import { Rivers, RISK_ZOOM } from "./rivers.js";
+import { summary } from "./floods.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -15,10 +17,11 @@ const day = (t) => fmt(t, { weekday: "short" });
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const store = { get: (k) => { try { return JSON.parse(localStorage.getItem("fwl-" + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("fwl-" + k, JSON.stringify(v)); } catch {} } };
 
-const LAYERS = [["rain", "Rain and snow"], ["wind", "Wind"], ["temp", "Temperature"], ["cloud", "Cloud and fog"], ["lightning", "Lightning"], ["aurora", "Aurora"]];
+const LAYERS = [["rain", "Rain and snow"], ["wind", "Wind"], ["temp", "Temperature"], ["cloud", "Cloud and fog"], ["lightning", "Lightning"], ["rivers", "Rivers and floods"], ["aurora", "Aurora"]];
 const S = { layer: "rain", mode: "radar", t: Date.now(), playing: false, live: true, place: store.get("place") || HOME, fc: null, st: null, au: null, warn: null };
 const wx = new Weather(() => { dirty = true; map.triggerRepaint(); later(); });
 const layer = new WeatherLayer();
+const still = () => S.layer === "aurora" || S.layer === "rivers"; // maps with no timeline
 let dirty = true, waiting = false;
 
 // ---------- map ----------
@@ -41,16 +44,17 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-ri
 const locate = new maplibregl.GeolocateControl({ showUserLocation: false });
 locate.on("geolocate", (e) => choose({ name: "Your location", lat: e.coords.latitude, lon: e.coords.longitude }, false));
 map.addControl(locate, "top-right");
-map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Radar: <a href="https://registry.opendata.aws/met-office-uk-radar-observations/">Met Office</a> (CC BY-SA 4.0, processed). Forecast: DMI HARMONIE via <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Lightning: EUMETSAT. Aurora: NOAA' }));
-map.on("style.load", () => { map.addLayer(layer, "minor"); document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"); dirty = true; });
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Radar: <a href="https://registry.opendata.aws/met-office-uk-radar-observations/">Met Office</a> (CC BY-SA 4.0, processed). Forecast: DMI HARMONIE via <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Lightning: EUMETSAT. Aurora: NOAA. Rivers and floods: contains SEPA data © <a href="https://www.sepa.org.uk/">SEPA</a> and <a href="https://check-for-flooding.service.gov.uk/">Environment Agency</a> data, under the Open Government Licence v3.0' }));
+map.on("style.load", () => { map.addLayer(layer, "minor"); document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"); rivers.add(); dirty = true; });
+const rivers = new Rivers(map, () => { later(); if (S.layer === "rivers") { key(); dirty = true; } });
 const pin = new maplibregl.Marker({ element: Object.assign(document.createElement("div"), { className: "pin" }) }).setLngLat([S.place.lon, S.place.lat]).addTo(map);
-map.on("click", (e) => { const p = { lat: e.lngLat.lat, lon: e.lngLat.lng }, n = PLACES.map((q) => [km(p, q), q]).sort((a, b) => a[0] - b[0])[0]; choose({ ...p, name: n[0] < 3 ? n[1].name : `${Math.round(n[0])} km from ${n[1].name}` }, false); });
+map.on("click", (e) => { if (rivers.hit(e.point)) return; const p = { lat: e.lngLat.lat, lon: e.lngLat.lng }, n = PLACES.map((q) => [km(p, q), q]).sort((a, b) => a[0] - b[0])[0]; choose({ ...p, name: n[0] < 3 ? n[1].name : `${Math.round(n[0])} km from ${n[1].name}` }, false); });
 
 // ---------- time ----------
 const now = () => Date.now();
 function range() {
   if (S.layer === "lightning") return [now() - 2 * HOUR, now()];
-  if (S.layer === "aurora") return [now(), now() + 1];
+  if (still()) return [now(), now() + 1];
   if (S.layer === "rain" && S.mode === "radar") { const f = wx.frames, l = f.at(-1)?.t ?? now(); return [f[0]?.t ?? l - 3 * HOUR, l + 105 * MIN]; }
   return [now(), wx.run?.last ?? now() + 48 * HOUR];
 }
@@ -58,6 +62,7 @@ const isRadar = () => S.layer === "rain" && S.mode === "radar";
 
 // ---------- what to draw ----------
 function scene() {
+  if (S.layer === "rivers") return null;
   if (S.layer === "aurora") return S.au ? { type: "field", lut: "prob", f: { a: S.au, b: S.au, mix: 0 } } : null;
   if (S.layer === "lightning") return rainScene(true, Math.max(S.t, wx.frames[0]?.t ?? S.t));
   if (S.layer === "rain") return rainScene(S.mode === "radar", S.t);
@@ -81,7 +86,7 @@ function rainScene(radar, t) {
   return radar || s.model ? s : null;
 }
 function prefetch() {
-  if (!wx.run || isRadar() || S.layer === "lightning" || S.layer === "aurora") return;
+  if (!wx.run || isRadar() || S.layer === "lightning" || still()) return;
   const kinds = { rain: ["rain", "snow"], wind: ["gust"], temp: ["temp"], cloud: ["cloud", "vis"] }[S.layer], n = S.playing ? 6 : 2;
   if (S.layer === "rain") wx.field("temp", (Math.floor(S.t / (3 * HOUR)) + 2) * 3 * HOUR);
   for (let i = 1; i <= n; i++) for (const k of kinds) wx.field(k, (Math.floor(S.t / HOUR) + i) * HOUR);
@@ -140,12 +145,12 @@ function reading(p) {
   if (S.layer === "wind") { const v = at("gust", p); return v == null ? null : `${Math.round(v * MPH)}`; }
   if (S.layer === "cloud") { const v = at("cloud", p); return v == null ? null : `${Math.round(v)}%`; }
   if (S.layer === "aurora") return S.au ? `${Math.round(auroraAt(p))}%` : null;
-  if (S.layer === "lightning") return "";
+  if (S.layer === "lightning" || S.layer === "rivers") return "";
   const v = S.layer === "rain" ? at("temp", p, isRadar() ? now() : S.t, 3 * HOUR) : at("temp", p); return v == null ? null : `${Math.round(v) || 0}°`;
 }
 const auroraAt = (p) => Math.max(0, dec("prob", sample(S.au.data, 361, 181, (p.lon + 180.5) / 361, (p.lat + 90.5) / 181)));
 function labels() {
-  const z = map.getZoom() + (small ? -0.1 : 0), b = layer.bounds(), boxes = [], home = S.st && S.layer !== "aurora" && S.layer !== "lightning";
+  const z = map.getZoom() + (small ? -0.1 : 0), b = layer.bounds(), boxes = [], home = S.st && !still() && S.layer !== "lightning";
   const xy = (p) => [((mercX(p.lon) - b.x0) / (b.x1 - b.x0)) * W, ((mercY(p.lat) - b.y0) / (b.y1 - b.y0)) * H];
   ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(4,12,24,.85)";
   const txt = (s, x, y, f, w) => { ctx.font = f; ctx.lineWidth = w; ctx.strokeText(s, x, y); ctx.fillStyle = "#fff"; ctx.fillText(s, x, y); };
@@ -175,7 +180,7 @@ function frame(ts) {
     else if (!waiting) { S.t += dt * (S.layer === "lightning" || isRadar() ? 900 : 2700); if (S.t >= b) { S.t = b; hold = 1300; } }
     S.live = false; dirty = true;
   }
-  if (S.layer !== "aurora") S.t = Math.min(b, Math.max(a, S.t));
+  if (!still()) S.t = Math.min(b, Math.max(a, S.t));
   if (dirty || S.playing) {
     const s = scene(); waiting = S.playing && !s && !wx.errors.model;
     if (s) { layer.scene = s; shown = S.layer; } else if (shown !== S.layer) layer.scene = null;
@@ -198,9 +203,10 @@ function clock() {
   if (r) d = !l ? "Loading radar" : S.t <= l + MIN ? "Met Office radar" : S.t < now() ? `Moved on from the ${hm(l)} radar` : "Estimated from rain movement";
   if (S.layer === "lightning") d = "Seen by satellite, about 15 minutes behind";
   if (S.layer === "aurora") { w = S.au ? `${day(S.au.t)} ${hm(S.au.t)}` : "Loading"; d = "NOAA short-range forecast"; }
-  if (waiting || (!layer.scene && S.layer !== "aurora")) d = "Loading map";
+  if (S.layer === "rivers") { w = rivers.at ? `${day(rivers.at)} ${hm(rivers.at)}` : "Loading"; d = rivers.at ? "River readings last checked" : "Loading map"; }
+  if (waiting || (!layer.scene && !still())) d = "Loading map";
   const k = w + d + S.live + S.playing; if (k === lastClock) return; lastClock = k;
-  $("when").textContent = w; $("what").textContent = d; $("live").classList.toggle("on", S.live); $("live").hidden = S.layer === "aurora"; $("play").hidden = S.layer === "aurora";
+  $("when").textContent = w; $("what").textContent = d; $("live").classList.toggle("on", S.live); $("live").hidden = $("play").hidden = still();
   $("play").innerHTML = S.playing ? '<svg viewBox="0 0 18 18"><path fill="currentColor" d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>' : '<svg viewBox="0 0 18 18"><path fill="currentColor" d="M4 1.5 16 9 4 16.500z"/></svg>'; $("play").setAttribute("aria-label", S.playing ? "Pause" : "Play");
   const h = Math.floor(S.t / HOUR) * HOUR; for (const e of $("strip").children) e.classList.toggle("on", +e.dataset.t === h && !r);
   if (S.playing && !r) { const e = $("strip").querySelector(".on"); if (e) $("strip").scrollLeft = e.offsetLeft - $("strip").clientWidth / 2 + 31; }
@@ -211,6 +217,7 @@ function ribbon() {
   if (rb.width !== w * dpr) { rb.width = w * dpr; rb.height = h * dpr; }
   rc.setTransform(dpr, 0, 0, dpr, 0, 0); rc.clearRect(0, 0, w, h);
   const X = (t) => ((t - a) / (b - a)) * w; rc.font = "500 12px Barlow"; rc.textAlign = "left";
+  if (S.layer === "rivers") { rc.fillStyle = "#a9bcd2"; rc.fillText(small ? "In danger? Call 999. Floodline: 0345 988 1188" : "In danger from flooding? Call 999. For flood advice in Scotland, England and Wales, call Floodline on 0345 988 1188.", 14, h / 2 + 4); return; }
   if (S.layer === "aurora") { rc.fillStyle = "#a9bcd2"; rc.fillText("Kp shows how strong the aurora is. Dundee usually needs Kp 5 or more, a dark sky and a clear view north.", 14, h / 2 + 4); return; }
   if (isRadar() || S.layer === "lightning") {
     if (isRadar()) { const s = series(); for (const q of s) { const v = Math.min(1, Math.log1p(q.r * 3) / 3.4); rc.fillStyle = q.t > (wx.frames.at(-1)?.t ?? 0) ? "#2f79c4" : "#3da5ff"; if (q.r >= 0.1) rc.fillRect(X(q.t) - w / 120, h - v * (h - 16), w / 75, v * (h - 16)); } }
@@ -242,7 +249,7 @@ function strip() {
     el.hidden = !S.au; if (!S.au) return; let d = "";
     el.innerHTML = S.au.kp.filter((q) => q.t > now() - 3 * HOUR).map((q) => { const n = day(q.t), nw = n !== d; d = n; return `<button class="${nw ? "day" : ""}" tabindex="-1">${n}<b>${hm(q.t)}</b>${dial(q.kp, 9, q.kp >= 5 ? "#ff6fae" : q.kp >= 4 ? "#ffd34d" : "#3ddc84", q.kp.toFixed(1))}</button>`; }).join(""); return;
   }
-  el.hidden = isRadar() || S.layer === "lightning" || !S.fc; if (el.hidden) return;
+  el.hidden = S.layer === "rivers" || isRadar() || S.layer === "lightning" || !S.fc; if (el.hidden) return;
   const [, b] = range(); let d = "";
   el.innerHTML = S.fc.filter((q) => q.t > now() - HOUR && q.t <= b && q.temp != null).map((q) => {
     const n = day(q.t), nw = n !== d; d = n; const g = q.gust * MPH;
@@ -266,6 +273,8 @@ function series() {
   memo = { k, v: out }; return out;
 }
 function soon() {
+  if (S.layer === "rivers") { const h = rivers.panel(S.place, esc, hm, day); if ($("soon")._h !== h) { $("soon").innerHTML = h; $("soon")._h = h; } return; }
+  $("soon")._h = null;
   const el = $("soon"), n = now(), s = series().filter((q) => q.t > n - 6 * MIN), snowy = (at("wet", S.place, n) ?? 0) > 0.6, w = snowy ? "snow" : "rain";
   if (!wx.frames.length) { el.innerHTML = `<p>${wx.errors.radar ? "Radar is unavailable right now" : "Loading radar"}</p>`; return; }
   if (!series().length) { el.innerHTML = "<p>This place is outside UK radar range</p>"; return; }
@@ -298,6 +307,7 @@ function news() {
   const out = [], go = (l, m, p) => `data-l="${l}" data-m="${m || ""}"${p ? ` data-p="${p.lat},${p.lon}"` : ""}`, add = (k, s, a) => out.push(`<li><button ${a}><b>${k}</b><span>${s}</span></button></li>`);
   if (S.warn) out.push(`<li><a class="${S.warn.items.length ? "hot" : ""}" href="https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings" target="_blank" rel="noopener"><b>Warnings</b><span>${S.warn.items.length ? esc(S.warn.items[0].title) + (S.warn.items.length > 1 ? ` and ${S.warn.items.length - 1} more` : "") : "None from the Met Office for Tayside, Fife and Central"}</span></a></li>`);
   else if (S.warnErr) out.push('<li><a href="https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings" target="_blank" rel="noopener"><b>Warnings</b><span>Feed unavailable. Check the Met Office site</span></a></li>');
+  if (rivers.floods) { const f = rivers.floods, w = summary(f), bad = [...(f.sepa || []), ...(f.ea || [])].some((x) => x.sev > 1); out.push(`<li><button class="${bad ? "hot" : ""}" ${go("rivers")}><b>Flooding</b><span>${esc(w)}</span></button></li>`); }
   const g = PLACES.filter((p) => isUK(p)).map((p) => [at("gust", p, now()), p]).filter((x) => x[0] != null).sort((a, b) => b[0] - a[0])[0];
   if (g) add("Wind", `Strongest gusts about ${Math.round(g[0] * MPH)} mph, ${g[1].name}`, go("wind", "", g[1]));
   const h = heaviest();
@@ -309,6 +319,8 @@ function news() {
 }
 $("news").onclick = (e) => { const b = e.target.closest("[data-l]"); if (!b) return; setLayer(b.dataset.l, b.dataset.m || undefined); if (b.dataset.p) { const [lat, lon] = b.dataset.p.split(",").map(Number); map.flyTo({ center: [lon, lat], zoom: 7, duration: calm ? 0 : 1400 }); } };
 function key() {
+  if (S.layer === "rivers") { const h = rivers.key(); if ($("key")._h !== h) { $("key").innerHTML = h; $("key")._h = h; } return; }
+  $("key")._h = null;
   const L = S.layer, bar = (k) => { const l = legend(k); return `${{ gust: "Gusts, mph", temp: "Temperature, °C" }[k]}<i style="background:${l.grad}"></i><div class="t">${l.stops.map((v) => `<span>${v}</span>`).join("")}</div>`; };
   const row = (n, g) => `<div class="r"><span>${n}</span><i style="background:linear-gradient(90deg,${g})"></i></div>`;
   $("key").innerHTML = L === "wind" ? bar("gust") : L === "temp" ? bar("temp") : L === "cloud" ? row("Cloud", "#1d232c,#cedae8") + row("Fog", "#fac76b,#fac76b") : L === "aurora" ? "Chance of aurora overhead" + `<i style="background:linear-gradient(90deg,#14502f,#28e178,#f05fc8)"></i><div class="t"><span>5%</span><span>30%</span><span>60%+</span></div>`
@@ -320,13 +332,17 @@ let timer; function later() { clearTimeout(timer); timer = setTimeout(() => { ne
 function setLayer(l, m) {
   S.layer = l; if (m) S.mode = m; S.live = true; S.playing = false; hold = 0; layer.scene = null; dirty = true; grid = null; tx.clearRect(0, 0, tr.width, tr.height);
   for (const b of $("tabs").children) b.setAttribute("aria-selected", b.dataset.l === l);
+  rivers.show(l === "rivers"); $("key").classList.toggle("wide", l === "rivers"); document.body.dataset.layer = l; soon();
   $("seg").hidden = l !== "rain"; for (const b of $("seg").children) b.setAttribute("aria-pressed", b.dataset.m === S.mode);
   history.replaceState(null, "", "#" + l + (l === "rain" && S.mode === "forecast" ? "-forecast" : "")); key(); strip(); lastClock = "";
 }
 $("tabs").innerHTML = LAYERS.map(([k, n]) => `<button role="tab" data-l="${k}">${n}</button>`).join("");
 $("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l) { setLayer(l); e.target.scrollIntoView({ inline: "center", block: "nearest" }); } };
 
+$("key").onclick = (e) => { if (e.target.id !== "risk") return; rivers.setRisk(!rivers.risk); key(); if (rivers.risk && map.getZoom() < RISK_ZOOM) { const c = rivers.focus || S.place; map.flyTo({ center: [c.lon, c.lat], zoom: RISK_ZOOM + 0.6, duration: calm ? 0 : 1800 }); } };
+
 async function choose(p, fly = true) {
+  rivers.sel = null;
   S.place = p; S.fc = null; S.fcErr = false; store.set("place", p); pin.setLngLat([p.lon, p.lat]); if (fly) map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 7.5), duration: calm ? 0 : 1400 });
   dirty = true; placeCard(); soon(); strip();
   try { const f = await pointForecast(p); if (S.place === p) S.fc = f; } catch { if (S.place === p) S.fcErr = true; }
@@ -342,11 +358,12 @@ hits.onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) pick(hits
 $("q").onkeydown = (e) => { if (e.key === "Enter" && hits._l?.length && hits.innerHTML) pick(hits._l[0]); if (e.key === "Escape") hits.innerHTML = ""; };
 
 // ---------- start, then keep it fresh ----------
-const feeds = { station: async () => { S.st = await station().catch(() => null); }, warn: async () => { try { S.warn = await warnings(); S.warnErr = false; } catch { S.warn = null; S.warnErr = true; } }, aurora: async () => { try { S.au = await aurora(); if (S.layer === "aurora") strip(); } catch {} } };
+const feeds = { floods: () => rivers.loadFloods(), station: async () => { S.st = await station().catch(() => null); }, warn: async () => { try { S.warn = await warnings(); S.warnErr = false; } catch { S.warn = null; S.warnErr = true; } }, aurora: async () => { try { S.au = await aurora(); if (S.layer === "aurora") strip(); } catch {} } };
 const every = (ms, fn) => setInterval(() => { if (!document.hidden) fn(); }, ms), run = (k) => feeds[k]().then(() => { dirty = true; later(); });
 const h0 = location.hash.slice(1).split("-"); setLayer(LAYERS.some((l) => l[0] === h0[0]) ? h0[0] : "rain", h0[1] === "forecast" ? "forecast" : "radar");
+$("tabs").querySelector("[aria-selected=true]")?.scrollIntoView({ inline: "center", block: "nearest" });
 Object.keys(feeds).forEach(run); choose(S.place, false); requestAnimationFrame(frame);
 wx.loadRun(); wx.loadRadar().then(() => { if (!calm && isRadar() && S.live) { S.t = range()[0]; S.playing = true; } });
-every(2 * MIN, () => wx.loadRadar()); every(3 * MIN, () => run("station")); every(10 * MIN, () => { wx.loadRun(); run("warn"); run("aurora"); }); every(30 * MIN, () => pointForecast(S.place).then((f) => { S.fc = f; strip(); dirty = true; }).catch(() => {})); every(MIN, () => { if (S.live) dirty = true; later(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { wx.loadRadar(); wx.loadRun(); run("station"); } });
-if (location.hostname === "localhost") window.__wx = { S, wx, map, layer }; // for testing only
+every(2 * MIN, () => wx.loadRadar()); every(3 * MIN, () => run("station")); every(10 * MIN, () => { wx.loadRun(); run("warn"); run("aurora"); run("floods"); if (S.layer === "rivers") rivers.loadGauges(); }); every(30 * MIN, () => pointForecast(S.place).then((f) => { S.fc = f; strip(); dirty = true; }).catch(() => {})); every(MIN, () => { if (S.live) dirty = true; later(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { wx.loadRadar(); wx.loadRun(); run("station"); run("floods"); if (S.layer === "rivers") rivers.loadGauges(); } });
+if (location.hostname === "localhost") window.__wx = { S, wx, map, layer, rivers }; // for testing only
