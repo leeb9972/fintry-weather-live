@@ -1,0 +1,14 @@
+{
+  "name": "fintry-weather-live",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "test": "node --test" },
+  "dependencies": {
+    "@fontsource/barlow": "^5.0.0",
+    "@fontsource/barlow-semi-condensed": "^5.0.0",
+    "@openmeteo/file-reader": "0.0.21",
+    "jsfive": "0.4.2",
+    "maplibre-gl": "6.23.1"
+  },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

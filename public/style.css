@@ -1,0 +1,95 @@
+@font-face{font-family:Barlow;font-weight:400;src:url(fonts/barlow-400.woff2);font-display:swap}
+@font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-500.woff2);font-display:swap}
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-600.woff2);font-display:swap}
+@font-face{font-family:"Barlow Semi";font-weight:500;src:url(fonts/barlow-semi-condensed-500.woff2);font-display:swap}
+@font-face{font-family:"Barlow Semi";font-weight:600;src:url(fonts/barlow-semi-condensed-600.woff2);font-display:swap}
+:root{--sea:#06162b;--land:#1d232c;--panel:#0a1f3dF2;--deep:#071529;--line:#ffffff24;--ink:#f4f8fc;--soft:#a9bcd2;--live:#e5342f;--pick:#2467e0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--sea);color:var(--ink);font:400 15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100dvh}
+header{display:flex;align-items:center;gap:22px;padding:0 18px;height:58px;background:linear-gradient(#0f2b54,#0a1f3d);border-bottom:1px solid var(--line);z-index:5}
+h1{font:600 21px/1 Barlow;margin:0;white-space:nowrap}
+h1 a,.home{color:inherit;text-decoration:none}h1 a:hover,.home:hover{text-decoration:underline}
+.home{margin-left:auto;white-space:nowrap;font-weight:500}.home+.find{margin-left:0}
+.tabs{display:flex;gap:4px;align-self:stretch;overflow-x:auto;scrollbar-width:none}
+.tabs button{padding:0 14px;color:var(--soft);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent;border-top:3px solid transparent}
+.tabs button:hover{color:#fff}
+.tabs button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
+.find{margin-left:auto;position:relative;width:250px;flex:none}
+.find input{width:100%;height:36px;padding:0 12px;background:#04101f;border:1px solid var(--line);border-radius:6px}
+.find input::placeholder{color:var(--soft)}
+.find ul{position:absolute;top:42px;left:0;right:0;margin:0;padding:4px;list-style:none;background:#0a1f3d;border:1px solid var(--line);border-radius:6px;z-index:9}
+.find ul:empty{display:none}
+.find li button{width:100%;text-align:left;padding:8px 10px;border-radius:4px}
+.find li button:hover,.find li button:focus{background:var(--pick)}
+.find li small{display:block;color:var(--soft)}
+.stage{position:relative;overflow:hidden;min-height:0}
+#map,#over{position:absolute;inset:0;width:100%;height:100%}
+#over{pointer-events:none;z-index:1}
+.maplibregl-ctrl-attrib{font-size:11px!important}
+.now{position:absolute;z-index:3;top:14px;left:14px;width:326px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.now .place{padding:13px 15px 12px}
+.place h2{font:600 17px/1.25 Barlow;margin:0}
+.place .big{display:flex;align-items:baseline;gap:12px;margin:5px 0 2px}
+.place .big b{font:600 46px/1 "Barlow Semi"}
+.place .big span{color:var(--soft)}
+.place p{margin:0;color:var(--soft)}
+.soon{border-top:1px solid var(--line);padding:11px 15px 9px}
+.soon p{margin:0 0 6px;font-weight:500}
+.soon svg{display:block;width:100%;height:46px}
+.news{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.news button,.news a{display:grid;grid-template-columns:78px 1fr;width:100%;text-align:left;padding:8px 15px;color:inherit;text-decoration:none;line-height:1.3}
+.news li+li{border-top:1px solid #ffffff12}
+.news button:hover,.news a:hover{background:#ffffff12}
+.news b{font-weight:600}
+.news .hot{background:#8d211d}
+.key{position:absolute;z-index:3;right:12px;bottom:34px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 11px;font-size:13px;width:252px}
+.key i{display:block;height:9px;border-radius:2px;margin:3px 0 2px}
+.key .t{display:flex;justify-content:space-between;font-family:"Barlow Semi"}
+.key .r{display:grid;grid-template-columns:42px 1fr;align-items:center;gap:8px}
+.key p{margin:5px 0 0;color:var(--soft);line-height:1.3}
+.note{position:absolute;z-index:4;top:14px;left:50%;transform:translateX(-50%);background:#3a1512;border:1px solid #ff8d80;border-radius:6px;padding:8px 13px;max-width:min(440px,60%)}
+.note:empty{display:none}
+footer{background:var(--deep);border-top:1px solid var(--line);z-index:4;user-select:none}
+.bar{display:flex;align-items:center;gap:12px;padding:8px 14px}
+#play{width:40px;height:40px;border-radius:50%;background:#fff;color:#071529;display:grid;place-items:center;flex:none}
+#play svg{width:18px;height:18px}
+.clock{min-width:210px;line-height:1.2}
+.clock b{display:block;font:600 21px/1.15 "Barlow Semi"}
+.clock span{color:var(--soft);font-size:13px}
+.live{background:#ffffff1c;border-radius:4px;padding:5px 11px;font-weight:600}
+.live.on{background:var(--live)}
+.seg{display:flex;margin-left:auto;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{padding:7px 13px;color:var(--soft);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--pick);color:#fff}
+.strip{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);position:relative}
+.strip button{flex:0 0 62px;padding:6px 0 5px;text-align:center;border-right:1px solid #ffffff14;font-size:12px;color:var(--soft);line-height:1.2}
+.strip button b{display:block;color:#fff;font:500 13px "Barlow Semi"}
+.strip button.day{border-left:2px solid #ffffff70}
+.strip button.on{background:#e5342f40;box-shadow:inset 0 0 0 2px var(--live)}
+.strip svg{display:block;margin:3px auto 0;width:42px;height:42px}
+#ribbon{display:block;width:100%;height:46px;cursor:ew-resize;touch-action:none;border-top:1px solid var(--line)}
+.pin{width:14px;height:14px;border-radius:50%;background:var(--live);border:2.5px solid #fff;box-shadow:0 0 0 2px #0008}
+[hidden]{display:none!important}
+.maplibregl-ctrl-top-right{top:6px}
+@media(max-width:1100px){header{gap:12px}.find{width:180px}}
+@media(max-width:760px){
+ .home{display:none}
+ header{flex-wrap:wrap;height:auto;gap:0 10px;padding:8px 12px 0}
+ h1{font-size:18px}.find{width:auto;flex:1}.tabs{order:3;width:100%;height:42px;margin:0 -12px;padding:0 4px;width:calc(100% + 24px)}
+ .tabs button{padding:0 11px}
+ .now{left:8px;right:8px;top:8px;width:auto;display:block}
+ .now .place{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 12px}
+ .place .big{grid-row:1/3;grid-column:2;margin:0}.place .big b{font-size:32px}.place .big span{display:none}
+ .soon{padding:7px 12px 6px}.soon svg{height:28px}
+ .news{display:flex;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory}.news li{flex:0 0 82%;scroll-snap-align:start}.news li+li{border:0}
+ .news button,.news a{display:block;padding:7px 12px;font-size:14px;height:100%}.news b{margin-right:6px}
+ .key{width:200px;left:8px;right:auto;bottom:10px;padding:5px 9px}.key .t{font-size:11px}.key .t span:nth-child(even){display:none}.key p{display:none}
+ .clock{min-width:0;flex:1}.clock b{font-size:18px}.bar{padding:6px 10px;gap:9px}
+ .strip button{flex-basis:54px}#ribbon{height:38px}.seg button{padding:7px 9px}
+ .maplibregl-ctrl-top-right{display:none}
+ .note{top:auto;bottom:80px;max-width:92%;width:max-content}
+}
