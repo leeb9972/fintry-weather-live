@@ -108,3 +108,33 @@ footer{background:var(--deep);border-top:1px solid var(--line);z-index:4;user-se
  .maplibregl-ctrl-top-right{display:none}
  .note{top:auto;bottom:80px;max-width:92%;width:max-content}
 }
+
+/* Compact phone layout: give the map the room back */
+@media(max-width:760px){
+ header{padding:6px 10px 0;gap:0 8px}
+ h1{font-size:17px}
+ .find input{height:32px}
+ .tabs{height:38px;margin:0 -10px;width:calc(100% + 20px)}
+ .tabs button{padding:0 10px;font-size:14px}
+ .now{left:6px;right:6px;top:6px;border-radius:7px}
+ .now .place{grid-template-columns:minmax(0,1fr) auto;padding:6px 10px;column-gap:10px}
+ .place h2{font-size:15px}
+ .place p{font-size:13px;line-height:1.25}
+ .place .big b{font-size:28px}
+ .soon{padding:5px 10px 4px}
+ .soon p{margin:0;font-size:14px}
+ .soon svg:not(.hyd){display:none}
+ .news li{flex:0 0 92%}
+ .news button,.news a{padding:5px 10px;font-size:13px}
+ .key{width:168px;left:6px;bottom:6px;padding:4px 8px;font-size:12px}
+ .key i{height:7px}
+ .bar{padding:5px 8px;gap:8px}
+ #play{width:34px;height:34px}
+ .clock b{font-size:16px}
+ .clock span{font-size:12px}
+ .live{padding:4px 8px}
+ .seg button{padding:5px 8px;font-size:14px}
+ .strip button{flex-basis:48px;padding:4px 0 3px}
+ .strip svg{width:24px;height:24px;margin-top:1px}
+ #ribbon{height:30px}
+}
