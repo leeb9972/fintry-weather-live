@@ -22,3 +22,6 @@ export function sample(a, w, h, u, v) {
   const i = Math.min(w - 2, x | 0), j = Math.min(h - 2, y | 0), fx = x - i, fy = y - j, k = j * w + i;
   return (a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + (a[k + w] * (1 - fx) + a[k + w + 1] * fx) * fy;
 }
+// Where each kind of precipitation starts, by snow's share. Used by the map colours and the wording.
+export const TYPES = { sleet: 0.25, wetSnow: 0.5, snow: 0.72 };
+export const precipType = (s) => (s >= TYPES.snow ? "snow" : s >= TYPES.wetSnow ? "wet snow" : s >= TYPES.sleet ? "sleet" : "rain");

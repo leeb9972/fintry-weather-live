@@ -7,6 +7,7 @@ class Remote {
 }
 const wModel = new Remote(), wRadar = new Remote(), wFlow = new Remote();
 export const small = matchMedia("(max-width: 760px)").matches;
+export const embed = new URLSearchParams(location.search).has("embed"); // the compact map on the station home page
 const ST = small ? 2 : 1, CAP = small ? 45 : 130;
 const iso = (t) => new Date(t).toISOString();
 
@@ -53,11 +54,11 @@ export class Weather {
   loadRadar() { return (this.busy ??= this.fetchRadar().finally(() => { this.busy = null; })); }
   async fetchRadar() {
     try {
-      const now = Date.now(), list = (await wRadar.call("radarList", { from: now - 3 * HOUR - 10 * MIN })).slice(small ? -9 : -13);
+      const now = Date.now(), list = (await wRadar.call("radarList", { from: now - 3 * HOUR - 10 * MIN })).slice(embed ? (small ? -5 : -9) : small ? -9 : -13);
       if (!list.length) throw new Error("no recent radar pictures");
       this.expected = list.length;
       const keep = new Set(list.map((l) => l.t));
-      for (const f of this.frames) if (!keep.has(f.t)) (this.drop ??= []).push(f);
+      for (const f of this.frames) if (!keep.has(f.t)) (this.drop ??= []).push(f, f.mask);
       this.frames = this.frames.filter((f) => keep.has(f.t));
       // Newest first, so the live picture appears straight away.
       const todo = list.reverse().filter((l) => !this.frames.some((f) => f.t === l.t));

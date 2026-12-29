@@ -1,6 +1,8 @@
 // The weather layer: draws byte grids on the graphics card, re-projected onto the map.
 import { modelUV, radarUV, lonOf, latOf } from "./geo.js";
 import { lut } from "./colour.js";
+import { TYPES } from "./encode.js";
+const band = (v) => `${(v - 0.04).toFixed(3)},${(v + 0.04).toFixed(3)}`; // short blend from one kind to the next
 const M = 40; // mesh squares across the view
 const VS = `#version 300 es
 in vec2 p; in vec4 uv; in vec2 g; out vec2 vm; out vec2 vr; out vec2 vg;
@@ -10,7 +12,7 @@ precision highp float; precision highp sampler2D;
 in vec2 vm; in vec2 vr; in vec2 vg; out vec4 o; uniform float fade;
 float edge(vec2 u){ vec2 d=min(u,1.-u); return smoothstep(0.,.035,min(d.x,d.y)); }`;
 const RAIN = HEAD + `
-uniform sampler2D ra,rb,rf,ma,mb,mf,ta,tb; uniform vec2 rs,ms; uniform float rm,rk,mm,tm; uniform bool useR,useM,useT,rFlow,mFlow,ahead;
+uniform sampler2D ra,rb,rf,rg,ma,mb,mf,ta,tb; uniform vec2 rs,ms; uniform float rm,rk,rw,mm,tm; uniform bool useR,useM,useT,rFlow,mFlow,ahead;
 // Smooth (B-spline) sampling so 1 km pixels do not show as squares when zoomed in.
 float cub(sampler2D t, vec2 u, vec2 s){
   vec2 c=u*s-.5, f=fract(c); c-=f; vec2 f2=f*f,f3=f2*f;
@@ -27,7 +29,8 @@ void main(){
   float v=0., inR=0.;
   if(useR){
     float cov=smoothstep(.15,.85,texture(ra,vr).r*255.);
-    inR=cov*step(0.,vr.x)*step(vr.x,1.)*step(0.,vr.y)*step(vr.y,1.);
+    inR=cov*step(0.,vr.x)*step(vr.x,1.)*step(0.,vr.y)*step(vr.y,1.)*rw;
+    if(inR>0.) inR*=texture(rg,vr).r;
     if(inR>0.){
       vec2 d=rFlow?texture(rf,vr).rg/rs:vec2(0.);
       if(ahead) v=cub(ra,vr-d*rk,rs)*(1.-.05*rk);
@@ -36,14 +39,15 @@ void main(){
   }
   float e=edge(vm), mv=0.;
   if(useM&&inR<1.&&e>0.){ vec2 d=mFlow?texture(mf,vm).rg/ms:vec2(0.); mv=mix(cub(ma,vm-d*mm,ms),cub(mb,vm+d*(1.-mm),ms),mm); }
-  v=mix(mv,v,inR);
-  float t=(v*255.-2.)/253.; if(t<=.02){o=vec4(0.);return;}
-  float r=.05*exp(t*7.6009), a=smoothstep(.05,.16,r)*.9*mix(e*.8,1.,inR);
+  // Each source keeps its own clean edge at 0.1 mm/h, one screen pixel wide; only their opacity is blended.
+  vec2 tt=(vec2(v,mv)*255.-2.)/253., w=max(fwidth(tt),vec2(.006)), k=vec2(inR,(1.-inR)*e)*smoothstep(vec2(.091)-w,vec2(.091)+w,tt);
+  float cover=k.x+k.y; if(cover<=.002){o=vec4(0.);return;}
+  float t=dot(tt,k)/cover, r=.05*exp(t*7.6009), a=cover*mix(.8,.95,smoothstep(.09,.4,t));
   vec3 c=ramp(r);
   if(useT&&e>0.){
     float s=(mix(texture(ta,vm).r,texture(tb,vm).r,tm)*255.-1.)/254., q=smoothstep(-1.,1.,log(max(r,.05))/2.302585);
-    vec3 sl=mix(vec3(.1,.5,.32),vec3(.45,1.,.62),q), sn=mix(vec3(.72,.33,.66),vec3(1.,.86,.96),q);
-    c=mix(c,sl,smoothstep(.2,.3,s)); c=mix(c,sn,smoothstep(.55,.68,s));
+    vec3 sl=mix(vec3(.05,.48,.27),vec3(.4,1.,.55),q), ws=mix(vec3(.42,.2,.78),vec3(.8,.64,1.),q), sn=mix(vec3(.86,.2,.62),vec3(1.,.84,.95),q);
+    c=mix(c,sl,smoothstep(${band(TYPES.sleet)},s)); c=mix(c,ws,smoothstep(${band(TYPES.wetSnow)},s)); c=mix(c,sn,smoothstep(${band(TYPES.snow)},s));
   }
   a*=fade; o=vec4(c*a,a);
 }`;
@@ -101,9 +105,9 @@ export class WeatherLayer {
     const blank = (this.blank ??= { data: new Uint8Array(1), w: 1, h: 1 }), still = (this.still ??= { data: new Float32Array(2), w: 1, h: 1 });
     if (s.type === "rain") {
       const r = s.radar, m = s.model, t = s.snow;
-      T("ra", r?.a || blank); T("rb", r?.b || blank); T("rf", r?.flow || still); T("ma", m?.a || blank); T("mb", m?.b || blank); T("mf", s.mflow || still); T("ta", t?.a || blank); T("tb", t?.b || blank);
+      T("ra", r?.a || blank); T("rb", r?.b || blank); T("rf", r?.flow || still); T("rg", r?.a.mask || blank); T("ma", m?.a || blank); T("mb", m?.b || blank); T("mf", s.mflow || still); T("ta", t?.a || blank); T("tb", t?.b || blank);
       gl.uniform2f(u.rs, 1725, 2175); gl.uniform2f(u.ms, m?.a.w || 1, m?.a.h || 1);
-      gl.uniform1f(u.rm, r?.mix || 0); gl.uniform1f(u.rk, r?.k || 0); gl.uniform1f(u.mm, m?.mix || 0); gl.uniform1f(u.tm, t?.mix || 0);
+      gl.uniform1f(u.rm, r?.mix || 0); gl.uniform1f(u.rk, r?.k || 0); gl.uniform1f(u.rw, r?.weight ?? 1); gl.uniform1f(u.mm, m?.mix || 0); gl.uniform1f(u.tm, t?.mix || 0);
       for (const [n, b] of [["useR", !!r], ["useM", !!m], ["useT", !!t], ["rFlow", !!r?.flow], ["mFlow", !!s.mflow], ["ahead", !!r?.ahead]]) gl.uniform1i(u[n], b ? 1 : 0);
     } else {
       T("ma", s.f.a); T("mb", s.f.b); T("va", s.vis?.a || blank); T("vb", s.vis?.b || blank); T("lt", null, this.luts[s.lut]);

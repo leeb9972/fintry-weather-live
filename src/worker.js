@@ -4,6 +4,7 @@ import { File as H5File } from "jsfive";
 import { MODEL } from "./geo.js";
 import { enc, encRain, wetBulb } from "./encode.js";
 import { shrink, flow } from "./flow.js";
+import { rangeMask } from "./mask.js";
 
 const BASE = "https://openmeteo.s3.amazonaws.com/data_spatial/dmi_harmonie_arome_europe/";
 const RADAR = "https://met-office-radar-obs-data.s3.eu-west-2.amazonaws.com/";
@@ -102,7 +103,7 @@ const api = {
     const ds = new H5File(buf).get("dataset1/data1/data"), v = ds.value, [h, w] = ds.shape, o = new Uint8Array(v.length);
     if (w !== 1725 || h !== 2175) throw new Error("radar grid changed");
     for (let i = 0; i < o.length; i++) o[i] = encRain(v[i]);
-    return { data: o, w, h };
+    return { data: o, w, h, mask: rangeMask(o, w, h) };
   },
   async flow({ a, b, w, h, d, s }) { return flow(shrink(a, w, h, d), shrink(b, w, h, d), d, s); },
 };

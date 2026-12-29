@@ -49,7 +49,7 @@ h1 a,.home{color:inherit;text-decoration:none}h1 a:hover,.home:hover{text-decora
 .key{position:absolute;z-index:3;right:12px;bottom:34px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 11px;font-size:13px;width:252px}
 .key i{display:block;height:9px;border-radius:2px;margin:3px 0 2px}
 .key .t{display:flex;justify-content:space-between;font-family:"Barlow Semi"}
-.key .r{display:grid;grid-template-columns:42px 1fr;align-items:center;gap:8px}
+.key .r{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px}
 .key p{margin:5px 0 0;color:var(--soft);line-height:1.3}
 .dot{display:inline-block!important;width:11px!important;height:11px!important;border-radius:50%!important;margin:0 6px 0 0!important;flex:none}
 .tri{display:inline-block!important;width:0!important;height:0!important;border-radius:0!important;margin:0 6px 0 0!important;border:6px solid transparent}
@@ -73,9 +73,6 @@ footer{background:var(--deep);border-top:1px solid var(--line);z-index:4;user-se
 .clock span{color:var(--soft);font-size:13px}
 .live{background:#ffffff1c;border-radius:4px;padding:5px 11px;font-weight:600}
 .live.on{background:var(--live)}
-.seg{display:flex;margin-left:auto;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.seg button{padding:7px 13px;color:var(--soft);font-weight:500}
-.seg button[aria-pressed=true]{background:var(--pick);color:#fff}
 .strip{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);position:relative}
 .strip button{flex:0 0 62px;padding:6px 0 5px;text-align:center;border-right:1px solid #ffffff14;font-size:12px;color:var(--soft);line-height:1.2}
 .strip button b{display:block;color:#fff;font:500 13px "Barlow Semi"}
@@ -104,7 +101,7 @@ footer{background:var(--deep);border-top:1px solid var(--line);z-index:4;user-se
  .basic b,.basic.less{display:none}
  .soon svg.hyd{height:58px;margin:4px 0 2px}.msg{max-height:84px}
  .clock{min-width:0;flex:1}.clock b{font-size:18px}.bar{padding:6px 10px;gap:9px}
- .strip button{flex-basis:54px}#ribbon{height:38px}.seg button{padding:7px 9px}
+ .strip button{flex-basis:54px}#ribbon{height:38px}
  .maplibregl-ctrl-top-right{display:none}
  .note{top:auto;bottom:80px;max-width:92%;width:max-content}
 }
@@ -133,8 +130,18 @@ footer{background:var(--deep);border-top:1px solid var(--line);z-index:4;user-se
  .clock b{font-size:16px}
  .clock span{font-size:12px}
  .live{padding:4px 8px}
- .seg button{padding:5px 8px;font-size:14px}
  .strip button{flex-basis:48px;padding:4px 0 3px}
  .strip svg{width:24px;height:24px;margin-top:1px}
  #ribbon{height:30px}
 }
+
+/* Compact map, shown inside the station home page */
+.full{display:none;margin-left:auto;padding:7px 13px;border-radius:6px;background:var(--pick);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap}
+.embed .full{display:block}
+.embed .app{grid-template-rows:minmax(0,1fr) auto}
+.embed .clock{min-width:0}.embed .clock span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.embed header,.embed .now,.embed .strip,.embed .key p{display:none}
+.embed .key{width:190px;bottom:auto;top:10px;left:10px;right:auto;font-size:12px;padding:5px 9px}
+.embed .key .r{grid-template-columns:60px 1fr}
+/* Rain map: no hourly dials on phones, the timeline below already shows the hours */
+@media(max-width:760px){[data-layer=rain] .strip{display:none}.embed .key{width:132px;top:6px;left:6px}.full{padding:6px 10px;font-size:14px}}
