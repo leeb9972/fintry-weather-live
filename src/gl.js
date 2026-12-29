@@ -12,7 +12,7 @@ precision highp float; precision highp sampler2D;
 in vec2 vm; in vec2 vr; in vec2 vg; out vec4 o; uniform float fade;
 float edge(vec2 u){ vec2 d=min(u,1.-u); return smoothstep(0.,.035,min(d.x,d.y)); }`;
 const RAIN = HEAD + `
-uniform sampler2D ra,rb,rf,rg,ma,mb,mf,ta,tb; uniform vec2 rs,ms; uniform float rm,rk,rw,mm,tm; uniform bool useR,useM,useT,rFlow,mFlow,ahead;
+uniform sampler2D ra,rb,rf,rg,ma,mb,mf,ta,tb; uniform vec2 rs,ms,ns; uniform float rm,rk,rw,mm,tm; uniform bool useR,useM,useT,rFlow,mFlow,ahead;
 // Smooth (B-spline) sampling so 1 km pixels do not show as squares when zoomed in.
 float cub(sampler2D t, vec2 u, vec2 s){
   vec2 c=u*s-.5, f=fract(c); c-=f; vec2 f2=f*f,f3=f2*f;
@@ -38,7 +38,7 @@ void main(){
     }
   }
   float e=edge(vm), mv=0.;
-  if(useM&&inR<1.&&e>0.){ vec2 d=mFlow?texture(mf,vm).rg/ms:vec2(0.); mv=mix(cub(ma,vm-d*mm,ms),cub(mb,vm+d*(1.-mm),ms),mm); }
+  if(useM&&inR<1.&&e>0.){ vec2 d=mFlow?texture(mf,vm).rg/ms:vec2(0.); mv=mix(cub(ma,vm-d*mm,ms),cub(mb,vm+d*(1.-mm),ns),mm); }
   // Each source keeps its own clean edge at 0.1 mm/h, one screen pixel wide; only their opacity is blended.
   vec2 tt=(vec2(v,mv)*255.-2.)/253., w=max(fwidth(tt),vec2(.006)), k=vec2(inR,(1.-inR)*e)*smoothstep(vec2(.091)-w,vec2(.091)+w,tt);
   float cover=k.x+k.y; if(cover<=.002){o=vec4(0.);return;}
@@ -106,7 +106,7 @@ export class WeatherLayer {
     if (s.type === "rain") {
       const r = s.radar, m = s.model, t = s.snow;
       T("ra", r?.a || blank); T("rb", r?.b || blank); T("rf", r?.flow || still); T("rg", r?.a.mask || blank); T("ma", m?.a || blank); T("mb", m?.b || blank); T("mf", s.mflow || still); T("ta", t?.a || blank); T("tb", t?.b || blank);
-      gl.uniform2f(u.rs, 1725, 2175); gl.uniform2f(u.ms, m?.a.w || 1, m?.a.h || 1);
+      gl.uniform2f(u.rs, 1725, 2175); gl.uniform2f(u.ms, m?.a.w || 1, m?.a.h || 1); gl.uniform2f(u.ns, m?.b.w || 1, m?.b.h || 1);
       gl.uniform1f(u.rm, r?.mix || 0); gl.uniform1f(u.rk, r?.k || 0); gl.uniform1f(u.rw, r?.weight ?? 1); gl.uniform1f(u.mm, m?.mix || 0); gl.uniform1f(u.tm, t?.mix || 0);
       for (const [n, b] of [["useR", !!r], ["useM", !!m], ["useT", !!t], ["rFlow", !!r?.flow], ["mFlow", !!s.mflow], ["ahead", !!r?.ahead]]) gl.uniform1i(u[n], b ? 1 : 0);
     } else {

@@ -5,8 +5,9 @@ import { MODEL } from "./geo.js";
 import { enc, encRain, wetBulb } from "./encode.js";
 import { shrink, flow } from "./flow.js";
 import { rangeMask } from "./mask.js";
+import { regridder, POINTS } from "./longrange.js";
 
-const BASE = "https://openmeteo.s3.amazonaws.com/data_spatial/dmi_harmonie_arome_europe/";
+const BASE = "https://openmeteo.s3.amazonaws.com/data_spatial/", NEAR = "dmi_harmonie_arome_europe/", FAR = "ecmwf_ifs/";
 const RADAR = "https://met-office-radar-obs-data.s3.eu-west-2.amazonaws.com/";
 const BS = 384 * 1024;
 
@@ -66,10 +67,32 @@ function blur(a, w, h, r) {
   return o;
 }
 
+const latest = async (dir) => { const j = await (await get(BASE + dir + "latest.json", { cache: "no-store" })).json(); return { ref: Date.parse(j.reference_time), times: j.valid_times.map((t) => Date.parse(t)) }; };
+let grid;
+async function farField(url, name) { // one ECMWF field, moved onto the HARMONIE grid
+  const r = await open(url).r, c = await r.getChildByName(name);
+  if (!c) throw new Error("missing " + name);
+  if (Number(c.getDimensions()[1]) !== POINTS) throw new Error("ECMWF grid changed");
+  grid ??= regridder();
+  return grid.apply(await c.read({ type: OmDataType.FloatArray, ranges: [{ start: 0, end: 1 }, { start: grid.lo, end: grid.hi }] }));
+}
+async function far(url, kind, hours) {
+  const f = (n) => farField(url, n), out = (a, fn) => ({ data: Uint8Array.from(a, fn), w: grid.w, h: grid.h });
+  if (kind === "gust") return out(await f("wind_gusts_10m"), (v) => enc("gust", v));
+  if (kind === "temp") return out(await f("temperature_2m"), (v) => enc("temp", v));
+  if (kind === "cloud") return out(await f("cloud_cover"), (v) => enc("cloud", v));
+  if (kind === "vis") return out(await f("visibility"), (v) => enc("vis", v / 1000));
+  if (kind === "rain") return out(await f("precipitation"), (v) => encRain(v / hours)); // a total, so share it over its hours
+  if (kind === "uv") { const u = out(await f("wind_u_component_10m"), (v) => enc("uv", v)), v = out(await f("wind_v_component_10m"), (q) => enc("uv", q)); return { ...u, data2: v.data }; }
+  if (kind === "snow") { const p = await f("precipitation"), s = await f("snowfall_water_equivalent"), bp = blur(p, grid.w, grid.h, 1), bs = blur(s, grid.w, grid.h, 1); return out(bp, (v, i) => enc("frac", v > 0.02 ? bs[i] / v : 0)); }
+  throw new Error("unknown field " + kind);
+}
+
 const api = {
-  async run() { const j = await (await get(BASE + "latest.json", { cache: "no-store" })).json(); return { ref: Date.parse(j.reference_time), times: j.valid_times.map((t) => Date.parse(t)) }; },
-  async model({ path, kind, st }) {
-    const url = BASE + path;
+  async run() { const [near, far] = await Promise.all([latest(NEAR), latest(FAR).catch(() => null)]); return { ...near, far }; },
+  async model({ path, kind, st, hours, isFar }) {
+    const url = BASE + (isFar ? FAR : NEAR) + path;
+    if (isFar) return far(url, kind, hours);
     if (kind === "gust") { const a = await field(url, "wind_gusts_10m"); return pack(a, st, (i) => enc("gust", a[i])); }
     if (kind === "temp") { const a = await field(url, "temperature_2m"); return pack(a, st, (i) => enc("temp", a[i])); }
     if (kind === "cloud") { const a = await field(url, "cloud_cover"); return pack(a, st, (i) => enc("cloud", a[i])); }

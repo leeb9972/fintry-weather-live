@@ -16,6 +16,11 @@ export function modelUV(lon, lat) {
   return [((x - OX) / 2000 - MODEL.x0 + 0.5) / MODEL.w, ((y - OY) / 2000 - MODEL.y0 + 0.5) / MODEL.h];
 }
 
+export function modelLonLat(u, v) { // the way back
+  const x = (u * MODEL.w + MODEL.x0 - 0.5) * 2000 + OX, y = RHO0 - ((v * MODEL.h + MODEL.y0 - 0.5) * 2000 + OY);
+  return [Math.atan2(x, y) / N / D + L0, (2 * Math.atan(((R * F) / Math.hypot(x, y)) ** (1 / N))) / D - 90];
+}
+
 // Met Office radar composite: British National Grid (transverse Mercator, Airy 1830), 1 km, row 0 is the northern edge.
 const A = 6377563.396, B = 6356256.909, K = 0.999601, E2 = 1 - (B * B) / (A * A), n = (A - B) / (A + B), PH0 = 49 * D;
 export function osgb(lon, lat) {

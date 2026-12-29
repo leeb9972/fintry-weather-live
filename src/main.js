@@ -21,7 +21,7 @@ const store = { get: (k) => { try { return JSON.parse(localStorage.getItem("fwl-
 const LAYERS = [["rain", "Rain and snow"], ["wind", "Wind"], ["temp", "Temperature"], ["cloud", "Cloud and fog"], ["lightning", "Lightning"], ["rivers", "Rivers and floods"], ["aurora", "Aurora"]];
 document.body.classList.toggle("embed", embed);
 if (!document.createElement("canvas").getContext("webgl2")) { $("note").textContent = "This browser can't draw the live map."; throw new Error("WebGL2 is not available"); }
-// loop: playback repeats the radar part only, so nobody downloads two days of forecast without asking
+// loop: playback repeats the radar part only, so nobody downloads days of forecast without asking
 const S = { layer: "rain", t: Date.now(), playing: false, loop: false, live: true, place: (!embed && store.get("place")) || HOME, fc: null, st: null, au: null, warn: null };
 const wx = new Weather(() => { dirty = true; map.triggerRepaint(); later(); });
 const layer = new WeatherLayer();
@@ -48,7 +48,7 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-ri
 const locate = new maplibregl.GeolocateControl({ showUserLocation: false });
 locate.on("geolocate", (e) => choose({ name: "Your location", lat: e.coords.latitude, lon: e.coords.longitude }, false));
 map.addControl(locate, "top-right");
-map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Radar: <a href="https://registry.opendata.aws/met-office-uk-radar-observations/">Met Office</a> (CC BY-SA 4.0, processed). Forecast: DMI HARMONIE via <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Lightning: EUMETSAT. Aurora: NOAA. Rivers and floods: contains SEPA data © <a href="https://www.sepa.org.uk/">SEPA</a> and <a href="https://check-for-flooding.service.gov.uk/">Environment Agency</a> data, under the Open Government Licence v3.0' }));
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Radar: <a href="https://registry.opendata.aws/met-office-uk-radar-observations/">Met Office</a> (CC BY-SA 4.0, processed). Forecast: DMI HARMONIE, then ECMWF, via <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Lightning: EUMETSAT. Aurora: NOAA. Rivers and floods: contains SEPA data © <a href="https://www.sepa.org.uk/">SEPA</a> and <a href="https://check-for-flooding.service.gov.uk/">Environment Agency</a> data, under the Open Government Licence v3.0' }));
 map.on("style.load", () => { map.addLayer(layer, "minor"); document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"); rivers.add(); dirty = true; });
 const rivers = new Rivers(map, () => { later(); if (S.layer === "rivers") { key(); dirty = true; } });
 const pin = new maplibregl.Marker({ element: Object.assign(document.createElement("div"), { className: "pin" }) }).setLngLat([S.place.lon, S.place.lat]).addTo(map);
@@ -64,7 +64,8 @@ function range() {
 }
 const radarPart = () => radarWindow(wx.frames, now(), !!wx.errors.radar);
 const isRadar = () => { if (S.layer !== "rain") return false; const [a, split] = radarPart(); return split > a && S.t <= split; };
-const ruler = () => { const [a, b] = range(); return scale(a, S.layer === "rain" ? radarPart()[1] : a, b, 0.5); };
+const isFar = () => !!wx.run && S.t > wx.run.near; // past the end of HARMONIE
+const ruler = () => { const [a, b] = range(); return scale(a, S.layer === "rain" ? radarPart()[1] : a, b, 0.4); };
 
 // ---------- what to draw ----------
 function scene() {
@@ -88,15 +89,15 @@ function rainScene(radar, t) {
     if (S.layer === "rain") s.radar.weight = wx.run ? radarWeight(t, radarPart()[1]) : 1;
     s.snow = wx.pair("wet", now());
   } else s.snow = wx.pair("snow", t);
-  s.model = wx.pair("rain", t + 30 * MIN); // the model's rain is a total for the hour before its time stamp
+  s.model = wx.pair("rain", t);
   if (s.model) s.mflow = wx.modelFlow(s.model);
   return radar || s.model ? s : null;
 }
 function prefetch() {
   if (!wx.run || (isRadar() && !(S.playing && !S.loop && S.t > radarPart()[1] - HOUR)) || S.layer === "lightning" || still()) return;
   const kinds = { rain: ["rain", "snow"], wind: ["gust"], temp: ["temp"], cloud: ["cloud", "vis"] }[S.layer], n = S.playing ? 6 : 2;
-  if (S.layer === "rain") wx.field("temp", (Math.floor(S.t / (3 * HOUR)) + 2) * 3 * HOUR);
-  for (let i = 1; i <= n; i++) for (const k of kinds) wx.field(k, (Math.floor(S.t / HOUR) + i) * HOUR);
+  if (S.layer === "rain") wx.ahead("temp", S.t, 2, 3 * HOUR);
+  for (const k of kinds) wx.ahead(k, S.t, n);
 }
 
 // ---------- lightning (EUMETSAT satellite) ----------
@@ -185,7 +186,7 @@ function frame(ts) {
   if (S.live && !S.playing) S.t = now();
   if (S.playing) {
     if (hold > 0) { hold -= dt; if (hold <= 0) S.t = a; }
-    else if (!waiting) { S.t += dt * (S.layer === "lightning" || isRadar() ? 900 : S.layer === "rain" ? 5400 : 2700); if (S.t >= b) { S.t = b; hold = 1300; } }
+    else if (!waiting) { S.t += dt * (S.layer === "lightning" || isRadar() ? 900 : (S.layer === "rain" ? 5400 : 2700) * (isFar() ? 2 : 1)); if (S.t >= b) { S.t = b; hold = 1300; } }
     S.live = false; dirty = true;
   }
   if (!still()) S.t = Math.min(end, Math.max(a, S.t));
@@ -207,7 +208,8 @@ map.on("move", () => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c
 let lastClock = "", stripAt = 0;
 function clock() {
   const l = wx.frames.at(-1)?.t, r = isRadar();
-  let w = `${day(S.t)} ${hm(r || S.layer === "lightning" ? Math.round(S.t / (5 * MIN)) * 5 * MIN : S.live ? S.t : Math.round(S.t / (15 * MIN)) * 15 * MIN)}`, d = "HARMONIE forecast";
+  const near = r || S.layer === "lightning" ? 5 * MIN : S.live ? 1 : 15 * MIN, T = Math.round(S.t / near) * near;
+  let w = `${day(T)} ${hm(T)}`, d = isFar() ? "ECMWF forecast" : "HARMONIE forecast";
   if (r) d = !l ? "Loading radar" : S.t <= l + MIN ? "Met Office radar" : S.t < now() ? `Moved on from the ${hm(l)} radar` : "Estimated from rain movement";
   if (S.layer === "lightning") d = "Seen by satellite, about 15 minutes behind";
   if (S.layer === "aurora") { w = S.au ? `${day(S.au.t)} ${hm(S.au.t)}` : "Loading"; d = "NOAA short-range forecast"; }
@@ -236,7 +238,7 @@ function ribbon() {
     rc.save(); rc.beginPath(); rc.rect(X(split), 0, w, h); rc.clip(); if (split > a) { rc.fillStyle = "#ffffff0d"; rc.fillRect(X(split), 0, w, h); }
     const v = S.fc.filter((q) => q.t >= split - HOUR && q.t <= b + HOUR), top = Math.max(40, ...v.map((q) => q.gust * MPH)), K = { wind: (q) => [(q.gust * MPH) / top, css("gust", q.gust * MPH)], temp: (q) => [(q.temp + 10) / 40, css("temp", q.temp)], cloud: (q) => [q.cloud / 100, "#8fa3ba"], rain: (q) => [Math.log1p(q.rain * 3) / 3.4, q.snow > 0 ? "#f08fd0" : "#3da5ff"] }[S.layer];
     v.forEach((q, i) => { const n = v[i + 1]; if (!n || q.temp == null || n.temp == null) return; const [y1, c1] = K(q), [y2, c2] = K(n), x1 = X(q.t), x2 = X(n.t), g = rc.createLinearGradient(x1, 0, x2, 0); g.addColorStop(0, c1); g.addColorStop(1, c2); rc.fillStyle = g; const y = (f) => h - Math.min(1, Math.max(0, f)) * (h - 17); rc.beginPath(); rc.moveTo(x1, h); rc.lineTo(x1, y(y1)); rc.lineTo(x2 + 0.5, y(y2)); rc.lineTo(x2 + 0.5, h); rc.fill(); });
-    let d = "", px = -99; for (let t = Math.ceil(split / HOUR) * HOUR; t < b; t += HOUR) { const n = day(t); if (n !== d) { const first = !d; d = n; const x = first ? X(split) : X(t); rc.fillStyle = "#ffffff50"; rc.fillRect(x, 0, 1, h); if (x - px < 34) continue; px = x; rc.fillStyle = "#dfe8f2"; rc.fillText(n, x + 6, 13); } }
+    let d = "", px = -99; for (let t = Math.ceil(split / HOUR) * HOUR; t < b; t += HOUR) { const n = day(t); if (n !== d) { const first = !d; d = n; const x = first ? X(split) : X(t); rc.fillStyle = "#ffffff50"; rc.fillRect(x, 0, 1, h); if (x - px < 30) continue; px = x; rc.fillStyle = "#dfe8f2"; rc.fillText(n, x + 6, 13); } }
     rc.restore();
   }
   if (now() > a && now() < b) { rc.fillStyle = "#e5342f"; rc.fillRect(X(now()) - 0.5, 0, 1.5, h); }
@@ -262,7 +264,7 @@ function strip() {
   }
   el.hidden = S.layer === "rivers" || embed || S.layer === "lightning" || !S.fc; if (el.hidden) return;
   const [, b] = range(); let d = "";
-  el.innerHTML = S.fc.filter((q) => q.t > now() - HOUR && q.t <= b && q.temp != null).map((q) => {
+  el.innerHTML = S.fc.filter((q) => q.t > now() - HOUR && q.t < b && q.temp != null).map((q) => {
     const n = day(q.t), nw = n !== d; d = n; const g = q.gust * MPH;
     const art = S.layer === "wind" ? dial(g, 80, css("gust", g), Math.round(g), q.dir) : S.layer === "temp" ? dial(q.temp + 10, 40, css("temp", q.temp), Math.round(q.temp) + "°") : S.layer === "cloud" ? dial(q.cloud, 100, "#b9c8d8", Math.round(q.cloud)) : dial(Math.log1p(q.rain * 3), 3.4, q.snow > 0 ? "#f08fd0" : "#3da5ff", q.rain >= 0.1 ? q.rain.toFixed(1) : "0");
     return `<button data-t="${q.t}" class="${nw ? "day" : ""}">${n}<b>${hm(q.t)}</b>${art}</button>`; }).join("");

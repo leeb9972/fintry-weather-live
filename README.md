@@ -10,6 +10,7 @@ Animated weather maps for Dundee and the UK. A static site: the browser reads ev
 |---|---|---|
 | Radar | Met Office 1 km composite (AWS open data, CC BY-SA 4.0) | every 15 min |
 | Forecast, wind, snow, cloud, fog | DMI HARMONIE 2 km via Open-Meteo (CC BY 4.0) | every 3 h |
+| The same, from about day 3 to the end of day 6 | ECMWF IFS 9 km via Open-Meteo (CC BY 4.0) | every 6 h |
 | Lightning | EUMETSAT MTG Lightning Imager | about 15 min behind |
 | River gauges, Scotland | SEPA (state and trend from its public map, graphs from its time series service) | every 15 min |
 | River gauges, England and parts of Wales | Environment Agency, Check for flooding (OGL v3) | every 15 min |
