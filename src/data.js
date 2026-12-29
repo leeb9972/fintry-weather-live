@@ -2,7 +2,7 @@ import { HOME } from "./places.js";
 export const HOUR = 3600e3, MIN = 60e3;
 let seq = 0;
 class Remote {
-  constructor() { this.w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); this.p = new Map(); this.w.onmessage = ({ data: d }) => { const q = this.p.get(d.id); this.p.delete(d.id); d.err ? q[1](new Error(d.err)) : q[0](d.r); }; }
+  constructor() { this.w = new Worker(new URL("./worker.js?v=" + BUILD, import.meta.url), { type: "module" }); this.p = new Map(); this.w.onmessage = ({ data: d }) => { const q = this.p.get(d.id); this.p.delete(d.id); d.err ? q[1](new Error(d.err)) : q[0](d.r); }; }
   call(fn, arg) { return new Promise((a, b) => { const id = ++seq; this.p.set(id, [a, b]); this.w.postMessage({ id, fn, arg }); }); }
 }
 const wModel = new Remote(), wRadar = new Remote(), wFlow = new Remote();
