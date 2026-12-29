@@ -18,7 +18,7 @@ const day = (t) => fmt(t, { weekday: "short" });
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const store = { get: (k) => { try { return JSON.parse(localStorage.getItem("fwl-" + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("fwl-" + k, JSON.stringify(v)); } catch {} } };
 
-const LAYERS = [["rain", "Rain and snow"], ["cover", "Snow cover"], ["wind", "Wind"], ["temp", "Temperature"], ["cloud", "Cloud and fog"], ["lightning", "Lightning"], ["rivers", "Rivers and floods"], ["aurora", "Aurora"]];
+const LAYERS = [["rain", "Rain and snow"], ["cover", "Snow cover"], ["wind", "Wind"], ["temp", "Temperature"], ["cloud", "Cloud and fog"], ["lightning", "Lightning"], ["rivers", "Rivers and floods"], ["aurora", "Aurora"]].slice(0, embed ? 2 : 8); // the home page map only offers rain and snow cover
 document.body.classList.toggle("embed", embed);
 if (!document.createElement("canvas").getContext("webgl2")) { $("note").textContent = "This browser can't draw the live map."; throw new Error("WebGL2 is not available"); }
 // loop: playback repeats the radar part only, so nobody downloads days of forecast without asking
@@ -353,10 +353,12 @@ function setLayer(l) {
   if (map.getLayer("weather")) map.moveLayer("weather", l === "cover" ? "sea" : "minor"); // the sea hides anything past the coast
   if (l === "cover") loadCover();
   rivers.show(l === "rivers"); $("key").classList.toggle("wide", l === "rivers"); document.body.dataset.layer = l; soon();
-  history.replaceState(null, "", "#" + l); key(); strip(); lastClock = "";
+  history.replaceState(null, "", "#" + l); document.querySelector(".full").href = "./#" + l; key(); strip(); lastClock = "";
 }
 $("tabs").innerHTML = LAYERS.map(([k, n]) => `<button role="tab" data-l="${k}">${n}</button>`).join("");
-$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l) { setLayer(l); e.target.scrollIntoView({ inline: "center", block: "nearest" }); } };
+$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (!l) return; if (embed && l !== S.layer) frameFor(l); setLayer(l); e.target.scrollIntoView({ inline: "center", block: "nearest" }); };
+// Home page map: snow mostly lies in the Highlands, so show Scotland for it and go back to Fintry for the radar
+function frameFor(l) { const o = { duration: calm ? 0 : 1000 }; if (l === "cover") map.fitBounds([[-6.4, 55.7], [-1.8, 58.7]], o); else map.flyTo({ center: [HOME.lon, HOME.lat], zoom: small ? 7 : 7.8, ...o }); }
 
 $("key").onclick = (e) => { if (e.target.id !== "risk") return; rivers.setRisk(!rivers.risk); key(); if (rivers.risk && map.getZoom() < RISK_ZOOM) { const c = rivers.focus || S.place; map.flyTo({ center: [c.lon, c.lat], zoom: RISK_ZOOM + 0.6, duration: calm ? 0 : 1800 }); } };
 

@@ -138,10 +138,11 @@ footer{background:var(--deep);border-top:1px solid var(--line);z-index:4;user-se
 /* Compact map, shown inside the station home page */
 .full{display:none;margin-left:auto;padding:7px 13px;border-radius:6px;background:var(--pick);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap}
 .embed .full{display:block}
-.embed .app{grid-template-rows:minmax(0,1fr) auto}
 .embed .clock{min-width:0}.embed .clock span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.embed header,.embed .now,.embed .strip,.embed .key p{display:none}
+.embed header{height:40px;padding:0 6px}.embed .tabs{height:auto;width:100%;margin:0;padding:0}
+.embed h1,.embed .home,.embed .find,.embed .now,.embed .strip,.embed .key p{display:none}
 .embed .key{width:190px;bottom:auto;top:10px;left:10px;right:auto;font-size:12px;padding:5px 9px}
+.embed[data-layer=cover] .key p{display:block;margin:3px 0 0;line-height:1.25}
 .embed .key .r{grid-template-columns:60px 1fr}
 /* Rain map: no hourly dials on phones, the timeline below already shows the hours */
-@media(max-width:760px){[data-layer=rain] .strip{display:none}.embed .key{width:132px;top:6px;left:6px}.full{padding:6px 10px;font-size:14px}}
+@media(max-width:760px){[data-layer=rain] .strip{display:none}.embed[data-layer=cover] .key p{display:none}.embed .key{width:132px;top:6px;left:6px}.full{padding:6px 10px;font-size:14px}}
