@@ -14,6 +14,13 @@ export const dec = (k, b) => { const s = SCALES[k]; return s.lo + ((b - 1) / 254
 export const RMIN = 0.05, RLOG = Math.log(100 / RMIN);
 export const encRain = (r) => (r !== r || r < 0 ? 0 : r < RMIN ? 1 : Math.min(255, 2 + Math.round((253 * Math.log(r / RMIN)) / RLOG)));
 export const decRain = (b) => (b < 2 ? 0 : RMIN * Math.exp(((b - 2) / 253) * RLOG));
+// Snow lying on the ground is logarithmic too: 1 = none, 2-255 = 0.5 to 200 cm.
+export const CMIN = 0.5, CLOG = Math.log(200 / CMIN);
+export const encCover = (cm) => (cm !== cm ? 0 : cm < CMIN ? 1 : Math.min(255, 2 + Math.round((253 * Math.log(cm / CMIN)) / CLOG)));
+export const decCover = (b) => (b < 2 ? 0 : CMIN * Math.exp(((b - 2) / 253) * CLOG));
+// HARMONIE gives lying snow as its weight in water (mm). Fresh snow is light and deep snow packs down;
+// this curve is fitted to KNMI's HARMONIE, which publishes both weight and depth.
+export const snowCm = (mm) => (100 * mm) / Math.min(280, 100 + 1.7 * mm);
 // Stull (2011) wet-bulb temperature. It decides rain or snow better than air temperature does.
 export const wetBulb = (t, rh) => t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) + Math.atan(t + rh) - Math.atan(rh - 1.676331) + 0.00391838 * rh ** 1.5 * Math.atan(0.023101 * rh) - 4.686035;
 export function sample(a, w, h, u, v) {

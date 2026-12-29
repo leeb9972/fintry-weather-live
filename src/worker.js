@@ -2,12 +2,12 @@
 import { OmFileReader, OmDataType } from "@openmeteo/file-reader";
 import { File as H5File } from "jsfive";
 import { MODEL } from "./geo.js";
-import { enc, encRain, wetBulb } from "./encode.js";
+import { enc, encRain, encCover, snowCm, sample, wetBulb } from "./encode.js";
 import { shrink, flow } from "./flow.js";
 import { rangeMask } from "./mask.js";
-import { regridder, POINTS } from "./longrange.js";
+import { regridder, POINTS, COARSE, CELL, regridCoarse } from "./longrange.js";
 
-const BASE = "https://openmeteo.s3.amazonaws.com/data_spatial/", NEAR = "dmi_harmonie_arome_europe/", FAR = "ecmwf_ifs/";
+const BASE = "https://openmeteo.s3.amazonaws.com/data_spatial/", NEAR = "dmi_harmonie_arome_europe/", FAR = "ecmwf_ifs/", COVER = "ecmwf_ifs025/";
 const RADAR = "https://met-office-radar-obs-data.s3.eu-west-2.amazonaws.com/";
 const BS = 384 * 1024;
 
@@ -88,15 +88,32 @@ async function far(url, kind, hours) {
   throw new Error("unknown field " + kind);
 }
 
+const kept = new Map(); // the two starting grids, shared by every later step
+function keep(key, make) { let p = kept.get(key); if (!p) { p = make(); p.catch(() => kept.delete(key)); kept.set(key, p); if (kept.size > 2) kept.delete(kept.keys().next().value); } return p; }
+async function coarse(url) { // ECMWF snow depth in cm
+  const r = await open(url).r, c = await r.getChildByName("snow_depth");
+  if (!c) throw new Error("missing snow_depth");
+  if (c.getDimensions().map(Number).join() !== "721,1440") throw new Error("ECMWF grid changed");
+  return regridCoarse(await c.read({ type: OmDataType.FloatArray, ranges: [{ start: COARSE.y0, end: COARSE.y1 }, { start: COARSE.x0, end: COARSE.x1 }] })).map((m) => m * 100);
+}
+async function farCover({ path, near0, cover0, st }) { // HARMONIE's last detailed picture, plus the change ECMWF expects since then
+  const [h, a, b] = await Promise.all([keep(near0, () => field(BASE + NEAR + near0, "snow_depth_water_equivalent")), keep(cover0, () => coarse(BASE + COVER + cover0)), coarse(BASE + COVER + path)]);
+  const d = b.map((v, i) => v - a[i]), w = MODEL.w / CELL, H = MODEL.h / CELL;
+  return pack(h, st, (i) => encCover(snowCm(h[i]) + sample(d, w, H, ((i % MODEL.w) + 0.5) / MODEL.w, (Math.floor(i / MODEL.w) + 0.5) / MODEL.h)));
+}
+
 const api = {
-  async run() { const [near, far] = await Promise.all([latest(NEAR), latest(FAR).catch(() => null)]); return { ...near, far }; },
-  async model({ path, kind, st, hours, isFar }) {
+  async run() { const [near, far, cover] = await Promise.all([latest(NEAR), latest(FAR).catch(() => null), latest(COVER).catch(() => null)]); return { ...near, far, cover }; },
+  async model(q) {
+    const { path, kind, st, hours, isFar } = q;
+    if (isFar && kind === "cover") return farCover(q);
     const url = BASE + (isFar ? FAR : NEAR) + path;
     if (isFar) return far(url, kind, hours);
     if (kind === "gust") { const a = await field(url, "wind_gusts_10m"); return pack(a, st, (i) => enc("gust", a[i])); }
     if (kind === "temp") { const a = await field(url, "temperature_2m"); return pack(a, st, (i) => enc("temp", a[i])); }
     if (kind === "cloud") { const a = await field(url, "cloud_cover"); return pack(a, st, (i) => enc("cloud", a[i])); }
     if (kind === "vis") { const a = await field(url, "visibility"); return pack(a, st, (i) => enc("vis", a[i] / 1000)); }
+    if (kind === "cover") { const a = await field(url, "snow_depth_water_equivalent"); return pack(a, st, (i) => encCover(snowCm(a[i]))); }
     if (kind === "rain") { const a = await field(url, "precipitation"); return pack(a, st, (i) => encRain(a[i])); }
     if (kind === "uv") {
       const s = await field(url, "wind_speed_10m"), d = await field(url, "wind_direction_10m"), k = Math.PI / 180;

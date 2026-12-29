@@ -9,6 +9,12 @@ export function plan(near, far, end) {
   for (let i = 1; i < far.length && steps.at(-1).t < end; i++) if (far[i - 1] >= last) steps.push({ t: far[i], mid: (far[i] + far[i - 1]) / 2, hours: (far[i] - far[i - 1]) / HOUR, far: true });
   return { steps, near: last, last: Math.min(end, steps.at(-1).t) };
 }
+// Lying snow is a level, not a total. After HARMONIE it needs a starting time that both forecasts share.
+export function coverPlan(near, far, end) {
+  const last = near.at(-1), base = Math.floor(last / (3 * HOUR)) * 3 * HOUR, steps = near.map((t) => ({ t, far: false }));
+  if (far.includes(base) && near.includes(base)) for (const t of far) if (t > last && steps.at(-1).t < end) steps.push({ t, far: true });
+  return { steps, base, last: Math.min(end, steps.at(-1).t) };
+}
 export function bracket(steps, t, key = "t") { // the steps either side of t, held at both ends
   let a = 0, z = steps.length - 1;
   while (a < z) { const m = (a + z + 1) >> 1; if (steps[m][key] <= t) a = m; else z = m - 1; }
@@ -43,4 +49,15 @@ export function regridder() { // for each cell: the four nearest points and thei
   }
   for (let i = 0; i < idx.length; i++) idx[i] -= lo;
   return { w, h, lo, hi, apply(src) { const o = new Float32Array(w * h); for (let i = 0, q = 0; i < o.length; i++) { let v = 0; for (let e = 0; e < 4; e++, q++) v += src[idx[q]] * wt[q]; o[i] = v; } return o; } };
+}
+
+// ECMWF's 0.25 degree grid, used only for how lying snow changes. Row 0 is the south pole, column 0 is 180 degrees west.
+export const COARSE = { y0: 536, y1: 646, x0: 520, x1: 900 }; // 44 to 71 N, 50 W to 45 E
+export function regridCoarse(src) {
+  const w = MODEL.w / CELL, h = MODEL.h / CELL, n = COARSE.x1 - COARSE.x0, o = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const [lon, lat] = modelLonLat((i + 0.5) / w, (j + 0.5) / h), x = (lon + 180) * 4 - COARSE.x0, y = (lat + 90) * 4 - COARSE.y0, a = Math.floor(x), b = Math.floor(y), fx = x - a, fy = y - b, k = b * n + a;
+    o[j * w + i] = (src[k] * (1 - fx) + src[k + 1] * fx) * (1 - fy) + (src[k + n] * (1 - fx) + src[k + n + 1] * fx) * fy;
+  }
+  return o;
 }

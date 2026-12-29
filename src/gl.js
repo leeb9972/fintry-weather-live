@@ -78,7 +78,7 @@ export class WeatherLayer {
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vb); gl.bufferData(gl.ARRAY_BUFFER, this.v.byteLength, gl.DYNAMIC_DRAW);
     for (const [i, n, o] of [[0, 2, 0], [1, 4, 8], [2, 2, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, o); }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); gl.bindVertexArray(null);
-    this.luts = Object.fromEntries(["gust", "temp", "cloud", "prob"].map((n) => [n, this.make(gl.RGBA8, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, lut(n))]));
+    this.luts = Object.fromEntries(["gust", "temp", "cloud", "prob", "cover"].map((n) => [n, this.make(gl.RGBA8, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, lut(n))]));
   }
   make(int, w, h, fmt, type, data) {
     const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);

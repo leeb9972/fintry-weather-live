@@ -1,5 +1,6 @@
 import { HOME } from "./places.js";
-import { plan, bracket, dayEnd } from "./longrange.js";
+import { snowCm } from "./encode.js";
+import { plan, coverPlan, bracket, dayEnd } from "./longrange.js";
 export const HOUR = 3600e3, MIN = 60e3;
 let seq = 0;
 class Remote {
@@ -12,6 +13,7 @@ export const embed = new URLSearchParams(location.search).has("embed"); // the c
 const ST = small ? 2 : 1, CAP = small ? 16e6 : 180e6; // bytes of forecast kept in memory
 const DAYS = 5; // how many days after today the forecast runs to
 const iso = (t) => new Date(t).toISOString();
+const path = (ref, t) => { const r = iso(ref), v = iso(t); return `${r.slice(0, 10).replaceAll("-", "/")}/${r.slice(11, 13)}${r.slice(14, 16)}Z/${v.slice(0, 13)}${v.slice(14, 16)}.om`; };
 
 export class Weather {
   constructor(onChange) { this.on = onChange; this.fields = new Map(); this.flows = new Map(); this.frames = []; this.run = null; this.errors = {}; }
@@ -20,10 +22,10 @@ export class Weather {
   async loadRun() {
     try {
       const r = await wModel.call("run");
-      const far = r.far ?? this.run?.far ?? null, id = r.ref + "/" + far?.ref; // if ECMWF fails, HARMONIE still works alone
+      const far = r.far ?? this.run?.far ?? null, cov = r.cover ?? this.run?.cov ?? null, id = [r.ref, far?.ref, cov?.ref].join("/"); // if ECMWF fails, HARMONIE still works alone
       if (id !== this.run?.id) { (this.drop ??= []).push(...this.fields.values()); this.fields.clear(); for (const k of [...this.flows.keys()]) if (k[0] === "m") this.flows.delete(k); }
-      const p = plan(r.times.slice(1), far?.times ?? [], dayEnd(Date.now(), DAYS)), z = p.steps.length - 1;
-      this.run = { id, ref: r.ref, far, ...p, by3: p.steps.filter((s, i) => i === 0 || i === z || s.t % (3 * HOUR) === 0) };
+      const end = dayEnd(Date.now(), DAYS), p = plan(r.times.slice(1), far?.times ?? [], end), z = p.steps.length - 1;
+      this.run = { id, ref: r.ref, far, cov, cover: coverPlan(r.times.slice(1), cov?.times ?? [], end), ...p, by3: p.steps.filter((s, i) => i === 0 || i === z || s.t % (3 * HOUR) === 0) };
       delete this.errors.model;
     } catch (e) { this.errors.model = e.message; }
     this.on();
@@ -32,8 +34,8 @@ export class Weather {
     const t = step.t, k = kind + t; let f = this.fields.get(k);
     if (f) { if (f.ready) { this.fields.delete(k); this.fields.set(k, f); return f; } if (!f.failed || Date.now() - f.failed < 20e3) return null; }
     f = { kind, t }; this.fields.set(k, f);
-    const id = this.run.id, r = iso(step.far ? this.run.far.ref : this.run.ref), v = iso(t);
-    wModel.call("model", { kind, st: ST, hours: step.hours, isFar: step.far, path: `${r.slice(0, 10).replaceAll("-", "/")}/${r.slice(11, 13)}${r.slice(14, 16)}Z/${v.slice(0, 13)}${v.slice(14, 16)}.om` })
+    const R = this.run, id = R.id, lying = kind === "cover" && step.far, ref = !step.far ? R.ref : lying ? R.cov.ref : R.far.ref;
+    wModel.call("model", { kind, st: ST, hours: step.hours, isFar: step.far, path: path(ref, t), ...(lying && { near0: path(R.ref, R.cover.base), cover0: path(R.cov.ref, R.cover.base) }) })
       .then((g) => { if (id !== this.run.id) return; Object.assign(f, g, { ready: true }); delete f.failed; delete this.errors.model; this.trim(); this.on(); })
       .catch((e) => { if (id !== this.run.id) return; f.failed = Date.now(); this.errors.model = e.message; this.on(); });
     return null;
@@ -45,9 +47,10 @@ export class Weather {
     if (!A || !B) return null;
     return { a: A, b: B, mix: A === B ? 0 : s.mix };
   }
-  around(kind, t, step = HOUR) { return bracket(step === HOUR ? this.run.steps : this.run.by3, t, kind === "rain" || kind === "snow" ? "mid" : "t"); }
+  list(kind, step) { return kind === "cover" ? this.run.cover.steps : step === HOUR ? this.run.steps : this.run.by3; }
+  around(kind, t, step = HOUR) { return bracket(this.list(kind, step), t, kind === "rain" || kind === "snow" ? "mid" : "t"); }
   ahead(kind, t, n, step = HOUR) { // start downloading the next n grids
-    const l = step === HOUR ? this.run.steps : this.run.by3, i = this.around(kind, t, step).i;
+    const l = this.list(kind, step), i = this.around(kind, t, step).i;
     for (const s of l.slice(i + 1, i + 1 + n)) this.field(kind, s);
   }
   modelFlow(p) {
@@ -112,6 +115,12 @@ export async function pointForecast(p) {
   const f = async (m) => json(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,wind_direction_10m,cloud_cover&models=${m}&timeformat=unixtime&wind_speed_unit=ms&forecast_days=7&timezone=GMT`);
   const h = (await f("dmi_seamless")).hourly;
   return h.time.map((t, i) => ({ t: t * 1000, temp: h.temperature_2m[i], rain: h.precipitation[i], snow: h.snowfall[i], gust: h.wind_gusts_10m[i], dir: h.wind_direction_10m[i], cloud: h.cloud_cover[i] }));
+}
+export async function pointCover(p) { // lying snow at one place, joined the same way as the map
+  const j = await json(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&hourly=snow_depth,snow_depth_water_equivalent&models=dmi_harmonie_arome_europe,ecmwf_ifs025&timeformat=unixtime&forecast_days=7&timezone=GMT`);
+  const h = j.hourly, a = h.snow_depth_water_equivalent_dmi_harmonie_arome_europe, e = h.snow_depth_ecmwf_ifs025, n = a.findLastIndex((v) => v != null);
+  if (n < 0) throw new Error("no snow depth");
+  return h.time.map((t, i) => ({ t: t * 1000, cm: i <= n ? (a[i] == null ? null : snowCm(a[i])) : e[i] == null || e[n] == null ? null : Math.max(0, snowCm(a[n]) + (e[i] - e[n]) * 100) })).filter((q) => q.cm != null);
 }
 export async function aurora() {
   const [o, k] = await Promise.all([json("https://services.swpc.noaa.gov/json/ovation_aurora_latest.json"), json("https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json")]);
