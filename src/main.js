@@ -26,7 +26,7 @@ const S = { layer: "rain", t: Date.now(), playing: false, loop: false, live: tru
 const wx = new Weather(() => { dirty = true; map.triggerRepaint(); later(); });
 const layer = new WeatherLayer();
 const still = () => S.layer === "aurora" || S.layer === "rivers"; // maps with no timeline
-let dirty = true, waiting = false, away = false;
+let dirty = true, waiting = false, away = false, behind = false; // behind: the map on screen is for another time, because the chosen one is still loading
 
 // ---------- map ----------
 const line = (id, cls, minzoom, color, width) => ({ id, type: "line", source: "o", "source-layer": "transportation", minzoom, filter: ["in", ["get", "class"], ["literal", cls]], paint: { "line-color": color, "line-width": width } });
@@ -194,9 +194,9 @@ function frame(ts) {
   }
   if (!still()) S.t = Math.min(end, Math.max(a, S.t));
   if (dirty || S.playing) {
-    const s = scene(); waiting = S.playing && !s && !wx.errors.model;
+    const s = scene(); behind = !s && !still(); waiting = S.playing && behind && !wx.errors.model;
     if (s) { layer.scene = s; shown = S.layer; } else if (shown !== S.layer) layer.scene = null;
-    layer.fade = S.layer === "lightning" ? 0.45 : 1;
+    layer.fade = S.layer === "lightning" ? 0.45 : behind && !S.playing ? 0.3 : 1;
     if (map.isStyleLoaded() || flashes.length) flashLayers();
     prefetch(); if (wx.drop?.length && layer.gl) { layer.free(wx.drop); wx.drop = []; }
     map.triggerRepaint(); clock(); ribbon();
@@ -217,7 +217,7 @@ function clock() {
   if (S.layer === "lightning") d = "Seen by satellite, about 15 minutes behind";
   if (S.layer === "aurora") { w = S.au ? `${day(S.au.t)} ${hm(S.au.t)}` : "Loading"; d = "NOAA short-range forecast"; }
   if (S.layer === "rivers") { w = rivers.at ? `${day(rivers.at)} ${hm(rivers.at)}` : "Loading"; d = rivers.at ? "River readings last checked" : "Loading map"; }
-  if (waiting || (!layer.scene && !still())) d = "Loading map";
+  if (behind || (!layer.scene && !still())) d = "Loading map";
   const k = w + d + S.live + S.playing; if (k === lastClock) return; lastClock = k;
   $("when").textContent = w; $("what").textContent = d; $("live").classList.toggle("on", S.live); $("live").hidden = $("play").hidden = still();
   $("play").innerHTML = S.playing ? '<svg viewBox="0 0 18 18"><path fill="currentColor" d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>' : '<svg viewBox="0 0 18 18"><path fill="currentColor" d="M4 1.5 16 9 4 16.500z"/></svg>'; $("play").setAttribute("aria-label", S.playing ? "Pause" : "Play");
